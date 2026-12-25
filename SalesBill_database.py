@@ -410,7 +410,11 @@ class SalesBillDatabase:
             print(f"💸 ส่วนลด: {discount_amount}")
             
             # ⭐ คำนวณยอดสุทธิ
-            net_total = total_unpaid_amount - discount_amount
+            total_unpaid_amount = round(total_unpaid_amount, 2)
+            discount_amount = round(discount_amount, 2)
+            if not 0 <= discount_amount <= total_unpaid_amount:
+                raise ValueError(f"ส่วนลด {discount_amount} ไม่อยู่ในช่วง 0 ถึงยอดรวม {total_unpaid_amount}")
+            net_total = round(total_unpaid_amount - discount_amount, 2)
             print(f"💵 ยอดสุทธิ: {net_total}")
             
             if not invoice_details:
