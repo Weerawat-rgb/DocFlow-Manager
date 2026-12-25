@@ -1049,6 +1049,8 @@ class SalesBillUI:
         discount_input_frame = tk.Frame(discount_row, bg='white')
         discount_input_frame.pack(side='right')
 
+        # เริ่มที่ 0 ทุกครั้งให้ตรงกับช่องกรอก ไม่ให้ส่วนลดของใบก่อนค้างมา
+        self.discount_amount = 0.0
         self.discount_var = tk.StringVar(value="0.00")
         discount_entry = tk.Entry(discount_input_frame, 
                                 textvariable=self.discount_var,
