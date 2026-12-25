@@ -2,6 +2,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from datetime import datetime
 import html
+import math
 from SalesBill_database import SalesBillDatabase
 from utils import set_window_icon
 
@@ -1166,6 +1167,22 @@ class SalesBillUI:
         except ValueError:
             pass
     
+    def read_discount(self, total_amount):
+        """อ่านส่วนลดจากช่องกรอกของใบนี้ (ValueError ถ้าใช้ไม่ได้)"""
+        text = self.discount_var.get().replace(',', '').strip()
+        try:
+            discount = float(text) if text else 0.0
+        except ValueError:
+            discount = math.nan
+        if not math.isfinite(discount):
+            raise ValueError("ส่วนลดท้ายบิลต้องเป็นตัวเลข")
+        discount = round(discount, 2)
+        if discount < 0:
+            raise ValueError("ส่วนลดท้ายบิลต้องไม่ติดลบ")
+        if discount > round(total_amount, 2):
+            raise ValueError("ส่วนลดท้ายบิลมากกว่ายอดรวม")
+        return discount
+
     def create_billing_document(self):
         try:
             customer_id = self.selected_customer.get('CustomerId')
@@ -1174,16 +1191,40 @@ class SalesBillUI:
             
             # ดึงเลขที่ใบแจ้งหนี้จริงจาก selected_invoices
             actual_invoice_numbers = []
+            total_amount = 0.0
             for item_id in self.selected_invoices:
                 if item_id in self.invoice_items:
                     invoice_number = self.invoice_items[item_id].get('InvoiceNumber', '')
                     if invoice_number:
                         actual_invoice_numbers.append(str(invoice_number))
+                        total_amount += float(str(self.invoice_items[item_id].get('UnpaidAmount') or 0).replace(',', ''))
             
             if not actual_invoice_numbers:
                 messagebox.showerror("ข้อผิดพลาด", "ไม่พบรายการใบแจ้งหนี้ที่เลือก", parent=self.window)
                 return
             
+            # ใช้ส่วนลดและหมายเหตุจากช่องกรอกของใบนี้เท่านั้น
+            try:
+                self.discount_amount = self.read_discount(total_amount)
+            except ValueError as e:
+                messagebox.showerror("ส่วนลดไม่ถูกต้อง", str(e), parent=self.window)
+                return
+            # คอลัมน์ Notes รับได้ 500 ตัวอักษร
+            self.remark = self.remark_var.get().strip()[:500]
+
+            # มีส่วนลดแต่ไม่ได้กรอกหมายเหตุ ให้ยืนยันก่อน
+            if self.discount_amount > 0 and not self.remark:
+                if not messagebox.askyesno(
+                    "ยืนยันส่วนลด",
+                    f"ใบนี้มีส่วนลด {self.discount_amount:,.2f} บาท แต่ไม่ได้กรอกหมายเหตุ\n"
+                    f"ยอดสุทธิ: {total_amount - self.discount_amount:,.2f} บาท\n\n"
+                    f"ยืนยันหรือไม่?",
+                    icon='warning',
+                    default='no',
+                    parent=self.window
+                ):
+                    return
+
             #เพิ่มการยืนยันก่อนสร้าง
             confirm = messagebox.askyesno(
                 "ยืนยันการสร้างเอกสาร",
@@ -1198,15 +1239,6 @@ class SalesBillUI:
             if not confirm:  # ถ้ากด No ให้หยุดทำงาน
                 return
             
-            # ⭐ ตรวจสอบว่ามี discount_amount หรือไม่
-            if not hasattr(self, 'discount_amount'):
-                self.discount_amount = 0.0
-
-            print(f"🔍 Discount amount ที่จะบันทึก: {self.discount_amount}")  
-
-            # คอลัมน์ Notes รับได้ 500 ตัวอักษร
-            self.remark = self.remark_var.get().strip()[:500] if hasattr(self, 'remark_var') else ''
-
             billing_doc_no = self.db.create_billing_document(
                 customer_id=customer_id,
                 invoice_numbers=actual_invoice_numbers,
@@ -1498,6 +1530,8 @@ class SalesBillUI:
     def reset_form(self):
         self.selected_customer = None
         self.selected_invoices = []
+        self.discount_amount = 0.0
+        self.remark = ''
         self.show_step1()
     
     def close_window(self):
